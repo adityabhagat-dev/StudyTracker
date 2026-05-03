@@ -1,0 +1,2254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#4F46E5">
+    <meta name="description" content="Student Class Tracker - Manage your classes, Chapters, and attendance">
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- iOS Support -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Class Tracker">
+    <link rel="icon" type="image/png" href="icon.png">
+    
+    <title>Class Tracker</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script> 
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5',
+                        secondary: '#7C3AED',
+                        success: '#10B981',
+                        danger: '#F43F5E',
+                        warning: '#F59E0B'
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -khtml-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+            outline: none;
+        }
+        
+        input, textarea, .selectable, select {
+            -webkit-user-select: text;
+            user-select: text;
+        }
+        
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #c7c7c7; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a0a0a0; }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        .dark .glass { background: rgba(30, 41, 59, 0.7); }
+        
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 3px solid white;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        body { overscroll-behavior-y: none; }
+        .hidden-view { display: none !important; }
+        
+        .calendar-day { transition: all 0.2s ease; }
+        .calendar-day:hover { transform: scale(1.1); z-index: 10; }
+        
+        .Chapter-card { transition: all 0.3s ease; }
+        .Chapter-card:active { transform: scale(0.98); }
+
+                /* Magic Share Overlay CSS */
+        #magicShareOverlay {
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .magic-menu {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px; /* Gives breathing room for the text */
+        }
+
+        .magic-menu .toggle {
+            position: relative;
+            height: 60px;
+            width: 60px;
+            background: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 1.25s;
+            z-index: 5;
+            outline: none; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .magic-menu.active .toggle {
+            transform: rotate(360deg);
+            box-shadow: 0 0 0 2px #333, 0 0 0 8px #fff;
+        }
+
+        .magic-menu .menu-item {
+            position: absolute;
+            left: 0;
+            transition: 0.5s;
+            transform-origin: 140px; 
+            transition-delay: calc(0.05s * var(--i));
+            transform: rotate(0deg) translateX(110px);
+            opacity: 0;
+        }
+
+        .magic-menu.active .menu-item {
+            transform: rotate(calc(60deg * var(--i))); 
+            opacity: 1;
+        }
+
+        .magic-menu .menu-item a {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 45px;
+            height: 45px;
+            background: #fff;
+            color: var(--clr);
+            border-radius: 50%;
+            text-decoration: none;
+            box-shadow: 0 3px 6px rgba(0, 0, 0, 0.15);
+            transition: 0.5s;
+            transform: rotate(calc(360deg / -6 * var(--i)));
+            outline: none;
+        }
+
+        .magic-menu .menu-item a:hover {
+            background: var(--clr);
+            color: #fff;
+            transform: rotate(calc(360deg / -6 * var(--i))) scale(1.15);
+        }
+
+        .magic-menu .menu-item a svg {
+            width: 22px;
+            height: 22px;
+            fill: currentColor;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-white font-sans antialiased overflow-x-hidden">
+
+<div id="loadingScreen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-900 transition-opacity duration-500">
+        <div class="mb-12 animate-pulse">
+            <img src="icon.png" alt="Class Tracker Logo" class="w-24 h-24 rounded-2xl shadow-[0_0_30px_rgba(79,70,229,0.3)]">
+        </div>
+        
+        <ul class="neon-loader">
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+        </ul>
+        
+        <p class="mt-10 text-gray-400 font-medium tracking-widest uppercase text-xs">Loading...</p>
+    </div>
+
+    <style>
+        /* Neon Glowing Dots Loader CSS */
+        .neon-loader {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* Scaled down to 18px so all 7 dots fit perfectly on mobile screens */
+        .neon-loader li {
+            list-style: none;
+            width: 18px;
+            height: 18px;
+            background: #fff;
+            border-radius: 50%;
+            animation: neon-glow 1.6s ease-in-out infinite;
+            margin: 0 6px; 
+        }
+
+        @keyframes neon-glow {
+            0%, 40%, 100% { transform: scale(0.2); }
+            20% { transform: scale(1); }
+        }
+
+        .neon-loader li:nth-child(1) { animation-delay: -1.4s; background: #fff000; box-shadow: 0 0 25px #fff000; }
+        .neon-loader li:nth-child(2) { animation-delay: -1.2s; background: #f06292; box-shadow: 0 0 25px #f06292; }
+        .neon-loader li:nth-child(3) { animation-delay: -1.0s; background: #4fc3f7; box-shadow: 0 0 25px #4fc3f7; }
+        .neon-loader li:nth-child(4) { animation-delay: -0.8s; background: #f57c00; box-shadow: 0 0 25px #f57c00; }
+        .neon-loader li:nth-child(5) { animation-delay: -0.6s; background: #673ab7; box-shadow: 0 0 25px #673ab7; }
+        .neon-loader li:nth-child(6) { animation-delay: -0.4s; background: #fff000; box-shadow: 0 0 25px #fff000; }
+        .neon-loader li:nth-child(7) { animation-delay: -0.2s; background: #ba68c8; box-shadow: 0 0 25px #ba68c8; }
+    </style>
+
+    <!-- Auth Screen -->
+    <div id="authScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-primary to-secondary p-4">
+        <div class="w-full max-w-md bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-8 animate-fade-in">
+            <div class="text-center mb-8">
+                                <img src="icon.png" alt="Class Tracker Logo" class="w-20 h-20 rounded-2xl mx-auto mb-4 shadow-lg object-cover">
+                <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Class Tracker</h1>
+                <p class="text-gray-600 dark:text-gray-400">Manage your learning journey</p>
+            </div>
+
+            <form id="authForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
+                    <input type="email" id="emailInput" required 
+                        class="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary"
+                        placeholder="student@example.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
+                    <input type="password" id="passwordInput" required 
+                        class="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary"
+                        placeholder="••••••••">
+                </div>
+                <div id="authError" class="text-danger text-sm hidden"></div>
+                <button type="submit" id="authBtn" 
+                    class="w-full bg-primary hover:bg-indigo-600 text-white font-semibold py-3 rounded-lg transition-all transform active:scale-95 flex items-center justify-center gap-2">
+                    <span id="authBtnText">Sign In</span>
+                    <div id="authSpinner" class="spinner hidden"></div>
+                </button>
+            </form>
+
+            <div class="mt-6 text-center">
+                <p class="text-sm text-gray-600 dark:text-gray-400">
+                    <span id="authToggleText">Don't have an account?</span>
+                    <button onclick="toggleAuthMode()" class="text-primary hover:text-indigo-600 font-semibold ml-1">
+                        <span id="authToggleBtn">Sign Up</span>
+                    </button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainApp" class="hidden-view min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="glass sticky top-0 z-40 border-b border-gray-200 dark:border-gray-700">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center h-16">
+                    <div class="flex items-center gap-3">
+                                                <img src="icon.png" alt="Logo" class="w-10 h-10 rounded-xl shadow-lg object-cover">
+                        <div>
+                            <h1 class="text-xl font-bold text-gray-900 dark:text-white">Class Tracker</h1>
+                            <p class="text-xs text-gray-500 dark:text-gray-400" id="userEmail"></p>
+                        </div>
+                    </div>
+                                       <div class="flex items-center gap-2">
+                        <button onclick="toggleTheme()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+                            <svg id="themeIconDark" class="w-6 h-6 text-gray-700 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                            <svg id="themeIconLight" class="w-6 h-6 text-yellow-400 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                        </button>
+                        <button onclick="toggleMenu()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+                            <svg class="w-6 h-6 text-gray-700 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Side Menu -->
+        <div id="sideMenu" class="fixed inset-0 z-50 hidden">
+            <div class="absolute inset-0 bg-black bg-opacity-50 transition-opacity" onclick="toggleMenu()"></div>
+            <div class="absolute right-0 top-0 h-full w-72 bg-white dark:bg-slate-800 shadow-2xl transform transition-transform translate-x-full" id="menuPanel">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-8">
+                        <h2 class="text-lg font-bold text-gray-900 dark:text-white">Menu</h2>
+                        <button onclick="toggleMenu()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <nav class="space-y-2">
+                        <button onclick="showView('dashboard'); toggleMenu();" class="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-3 text-gray-700 dark:text-gray-300">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+                            Dashboard
+                        </button>
+                        <button onclick="showView('calendar'); toggleMenu();" class="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-3 text-gray-700 dark:text-gray-300">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            Calendar
+                        </button>
+                        <button onclick="showView('subjects'); toggleMenu();" class="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-3 text-gray-700 dark:text-gray-300">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                            My Subjects
+                        </button>
+                        <button onclick="showView('notes'); toggleMenu();" class="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-3 text-gray-700 dark:text-gray-300">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            See Notes
+                        </button>
+                        <button onclick="showView('attendance'); toggleMenu();" class="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-3 text-gray-700 dark:text-gray-300">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+                            Attendance List
+                        </button>
+                        <button onclick="window.location.href='About.html'" class="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-3 text-gray-700 dark:text-gray-300 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            About App
+                    <button onclick="openMagicShare()" class="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors text-left">
+                        <div class="w-8 h-8 rounded-lg bg-pink-50 dark:bg-pink-900/30 flex items-center justify-center text-pink-600 dark:text-pink-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
+                        </div>
+                        <span class="font-semibold text-gray-700 dark:text-gray-300">Share App</span>
+                    </button>
+                        </button>
+                    </nav>
+                    
+                    <div class="mt-8 pt-8 border-t border-gray-200 dark:border-gray-700">
+                        <button onclick="logout()" class="w-full text-left px-4 py-3 rounded-lg hover:bg-danger hover:text-white text-danger flex items-center gap-3 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                            Logout
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+                <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 pb-24">
+            
+    <div id="attendanceView" class="hidden-view view-transition space-y-6">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Attendance List</h2>
+            <div class="flex items-center justify-between bg-white dark:bg-slate-800 rounded-lg p-1 shadow-sm border border-gray-100 dark:border-gray-700">
+                <button onclick="changeWeek(-1)" class="p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded-lg transition-colors"><svg class="w-4 h-4 text-gray-600 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg></button>
+                <button onclick="changeWeek(0, true)" id="attendanceWeekLabel" class="text-xs font-semibold text-gray-900 dark:text-white px-2 hover:text-primary transition-colors">This Week</button>
+                <button onclick="changeWeek(1)" class="p-2 hover:bg-gray-50 dark:hover:bg-slate-700 rounded-lg transition-colors"><svg class="w-4 h-4 text-gray-600 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg></button>
+            </div>
+        </div>
+        <div id="attendanceListContainer" class="space-y-4"></div>
+    </div>
+
+    <div id="dashboardView" class="view-transition space-y-6">
+        <div id="nextClassCard" class="bg-gradient-to-br from-primary to-secondary rounded-2xl p-6 text-white shadow-xl relative overflow-hidden transition-colors duration-500">
+    <div class="absolute top-0 right-0 -mt-4 -mr-4 w-32 h-32 bg-white opacity-10 rounded-full"></div>
+    <div class="absolute bottom-0 left-0 -mb-4 -ml-4 w-24 h-24 bg-white opacity-10 rounded-full"></div>
+    
+    <div class="relative z-10">
+        <div class="flex items-center justify-between mb-2">
+            <span class="text-indigo-100 text-sm font-medium uppercase tracking-wider">Next Class</span>
+            <div class="flex items-center gap-2">
+                <button onclick="showView('subjects')" class="bg-white bg-opacity-20 hover:bg-opacity-30 p-2 rounded-full transition-colors shadow-sm" title="Add Subject">
+                    <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                </button>
+                
+                <button onclick="showView('attendance')" class="bg-white bg-opacity-20 hover:bg-opacity-30 p-2 rounded-full transition-colors shadow-sm" title="Attendance List">
+                    <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <h2 class="text-4xl font-bold mb-1" id="countdownTimer">00:00:00</h2>
+        <p class="text-indigo-100 text-xs mb-4 uppercase tracking-widest">Time Remaining</p>
+
+        <div class="space-y-1 mb-6 w-full overflow-hidden">
+            <div class="flex items-center gap-3 text-white">
+                <div class="flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span class="text-lg font-medium" id="nextClassExactTime">--:--</span>
+                </div>
+                <span class="text-white opacity-50">•</span>
+                <span class="text-lg font-medium" id="nextClassTime">--/--/----</span>
+            </div>
+            <h3 class="text-xl font-bold whitespace-nowrap sm:text-2xl sm:whitespace-normal" id="nextSubjectName">Loading...</h3>
+        </div>
+
+        <button onclick="scrollToNextClass()" class="w-full bg-white text-primary py-3 rounded-xl font-bold text-sm hover:bg-opacity-90 transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+            View Class
+        </button>
+    </div>
+</div>
+
+        <div class="mb-6 mt-6">
+            <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">Class Schedule</h2>
+            
+            <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-white dark:bg-slate-800 p-2.5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 animate-fade-in">
+                
+                <select id="subjectFilter" onchange="applyFilters()" class="bg-gray-50 dark:bg-slate-700 border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white text-sm font-bold rounded-xl focus:ring-primary focus:border-primary block p-2 w-full sm:w-48 outline-none cursor-pointer transition-colors">
+                    <option value="all">All Subjects</option>
+                </select>
+                
+                <div class="flex items-center justify-between sm:justify-end gap-1 sm:gap-2 w-full sm:w-auto">
+                    <button onclick="changeWeek(-1)" class="p-2 bg-gray-50 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 rounded-xl transition-transform active:scale-90 text-gray-700 dark:text-gray-300" title="Previous Week">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+                    </button>
+                    
+                    <span id="weekLabel" class="text-xs sm:text-sm font-bold text-gray-700 dark:text-gray-300 min-w-[75px] sm:min-w-[90px] text-center tracking-wide">This Week</span>
+                    
+                    <button onclick="changeWeek(1)" class="p-2 bg-gray-50 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 rounded-xl transition-transform active:scale-90 text-gray-700 dark:text-gray-300" title="Next Week">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    
+                    <button onclick="changeWeek(0, true)" class="p-2 ml-1 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-xl transition-transform active:scale-90 text-primary" title="Jump to This Week">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8m0-5v5h5"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+                <div id="weekCards" class="space-y-4">
+                    </div>
+            </div>
+
+            <div id="calendarView" class="hidden-view view-transition">
+                <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-lg p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold text-gray-900 dark:text-white" id="calendarMonth">Month</h2>
+                        <div class="flex gap-2">
+                            <button onclick="changeMonth(-1)" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg></button>
+                            <button onclick="changeMonth(1)" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg></button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-2 mb-2">
+                        <div class="text-center text-xs font-medium text-gray-500 py-2">Mon</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-2">Tue</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-2">Wed</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-2">Thu</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-2">Fri</div>
+                        <div class="text-center text-xs font-medium text-gray-500 py-2">Sat</div>
+                        <div class="text-center text-xs font-medium text-primary font-bold py-2">Sun</div>
+                    </div>
+                    <div id="calendarGrid" class="grid grid-cols-7 gap-2"></div>
+                </div>
+            </div>
+
+            <div id="subjectsView" class="hidden-view view-transition">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">My Subjects</h2>
+                    <button onclick="openAddSubjectModal()" class="bg-primary text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-600 transition-colors shadow-lg">
+                        + Add Subject
+                    </button>
+                </div>
+                <div id="subjectsList" class="space-y-4"></div>
+            </div>
+
+            <div id="notesView" class="hidden-view view-transition">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6">See Notes</h2>
+                <div id="notesSubjectsList" class="space-y-3"></div>
+            </div>
+
+            <div id="subjectChaptersView" class="hidden-view view-transition">
+                <button onclick="backToNotes()" class="mb-4 text-primary flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    Back to Subjects
+                </button>
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2" id="notesSubjectTitle">Subject</h2>
+                <div id="subjectChaptersList" class="space-y-3"></div>
+            </div>
+
+            <div id="ChapterClassesView" class="hidden-view view-transition">
+                <button onclick="backToSubjectChapters()" class="mb-4 text-primary flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    Back to Chapters
+                </button>
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2" id="ChapterClassesTitle">Chapter</h2>
+                <div id="ChapterClassesList" class="space-y-4"></div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Add Subject Modal -->
+    <div id="addSubjectModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black bg-opacity-50" onclick="closeAddSubjectModal()"></div>
+                <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-slate-800 rounded-t-2xl md:rounded-2xl w-full max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Add New Subject</h3>
+                    <form id="addSubjectForm" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Subject Name *</label>
+                            <input type="text" id="newSubjectName" required class="w-full px-4 py-2 rounded-lg border dark:border-gray-600 dark:bg-slate-700">
+                        </div>
+
+<div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Class Time *</label>
+                            <input type="time" id="newSubjectTime" required class="w-full px-4 py-2 rounded-lg border dark:border-gray-600 dark:bg-slate-700">
+                        </div>
+                       
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Schedule Days *</label>
+                                                        <div class="grid grid-cols-7 gap-1 sm:gap-2">
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="0">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">S</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="1">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">M</span>
+                                </label>
+                                ```
+*(Highlight all 7 of those checkbox labels)*
+
+**REPLACE** all 7 labels entirely with this perfectly re-ordered list (it keeps Sunday's value as `0` for your database but moves it to the end):
+```html
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="1">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">M</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="2">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">T</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="3">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">W</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="4">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">T</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="5">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">F</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="6">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day">S</span>
+                                </label>
+                                <label class="flex flex-col items-center cursor-pointer">
+                                    <input type="checkbox" class="schedule-day sr-only" value="0">
+                                    <span class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs sm:text-sm font-medium transition-colors checked-day text-primary font-bold">S</span>
+                                </label>
+                            </div>
+                            <style>
+                                .schedule-day:checked + span { background-color: #4F46E5; color: white; }
+                            </style>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Color</label>
+                            <div class="flex gap-2 flex-wrap">
+                                <button type="button" onclick="selectColor('#4F46E5')" class="color-btn w-8 h-8 rounded-full bg-[#4F46E5] ring-2 ring-offset-2 ring-primary" title="Indigo"></button>
+                                <button type="button" onclick="selectColor('#10B981')" class="color-btn w-8 h-8 rounded-full bg-[#10B981]" title="Emerald"></button>
+                                <button type="button" onclick="selectColor('#3B82F6')" class="color-btn w-8 h-8 rounded-full bg-[#3B82F6]" title="Blue"></button>
+                                <button type="button" onclick="selectColor('#F59E0B')" class="color-btn w-8 h-8 rounded-full bg-[#F59E0B]" title="Amber"></button>
+                                <button type="button" onclick="selectColor('#7C3AED')" class="color-btn w-8 h-8 rounded-full bg-[#7C3AED]" title="Violet"></button>
+                                <button type="button" onclick="selectColor('#14B8A6')" class="color-btn w-8 h-8 rounded-full bg-[#14B8A6]" title="Teal"></button>
+                                <button type="button" onclick="selectColor('#06B6D4')" class="color-btn w-8 h-8 rounded-full bg-[#06B6D4]" title="Cyan"></button>
+                            </div>
+                            <input type="hidden" id="newSubjectColor" value="#4F46E5">
+                        </div>
+
+                        <div class="flex gap-3 pt-4">
+                            <button type="button" onclick="closeAddSubjectModal()" class="flex-1 bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300 py-2 rounded-lg font-semibold">Cancel</button>
+                            <button type="submit" class="flex-1 bg-primary text-white py-2 rounded-lg font-semibold hover:bg-indigo-600">Add Subject</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Chapter Modal -->
+    <div id="addChapterModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black bg-opacity-50" onclick="closeAddChapterModal()"></div>
+                <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-slate-800 rounded-t-2xl md:rounded-2xl w-full max-w-md shadow-2xl">
+                <div class="p-6">
+                    <div class="flex justify-between items-start mb-4">
+    <h3 class="text-xl font-bold text-gray-900 dark:text-white">Add Chapter to <span id="addChapterSubjectName" class="text-primary"></span></h3>
+    <button type="button" onclick="closeAddChapterModal()" class="p-2 text-gray-400 hover:text-danger z-10 cursor-pointer">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+    </button>
+</div>
+
+                    <form id="addChapterForm" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Chapter Title *</label>
+                            <input type="text" id="newChapterTitle" required class="w-full px-4 py-2 rounded-lg border dark:border-gray-600 dark:bg-slate-700" placeholder="e.g., Chapter 1: Introduction">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description</label>
+                            <textarea id="newChapterDescription" rows="3" class="w-full px-4 py-2 rounded-lg border dark:border-gray-600 dark:bg-slate-700" placeholder="Chapter details..."></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Chapter Number *</label>
+                            <input type="number" id="newChapterNumber" required min="1" class="w-full px-4 py-2 rounded-lg border dark:border-gray-600 dark:bg-slate-700" placeholder="e.g., 1">
+                        </div>
+                        <input type="hidden" id="addChapterSubjectId">
+                        <div class="flex gap-3 pt-4">
+                            <button type="button" onclick="closeAddChapterModal()" class="flex-1 bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300 py-2 rounded-lg font-semibold">Cancel</button>
+                            <button type="submit" class="flex-1 bg-primary text-white py-2 rounded-lg font-semibold hover:bg-indigo-600">Add Chapter</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Select Chapter Modal (for daily teaching) -->
+    <div id="selectChapterModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black bg-opacity-50" onclick="closeSelectChapterModal()"></div>
+                <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-slate-800 rounded-t-2xl md:rounded-2xl w-full max-w-md shadow-2xl max-h-[80vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex justify-between items-start mb-2">
+    <h3 class="text-xl font-bold text-gray-900 dark:text-white">Select Chapter</h3>
+    <button type="button" onclick="closeSelectChapterModal()" class="p-2 text-gray-400 hover:text-danger z-10 cursor-pointer">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+    </button>
+</div>
+                    <p class="text-sm text-gray-600 dark:text-gray-400 mb-4" id="selectChapterDate">Date</p>
+                    <div id="selectChapterList" class="space-y-3">
+                        <!-- Chapter options -->
+                    </div>
+                    <button onclick="closeSelectChapterModal()" class="w-full mt-4 bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300 py-2 rounded-lg font-semibold">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <button id="scrollToTopBtn" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })" 
+        class="fixed bottom-6 right-6 z-40 bg-primary hover:bg-indigo-600 text-white p-3.5 rounded-full shadow-2xl transition-all duration-300 transform active:scale-95 flex items-center justify-center opacity-0 pointer-events-none translate-y-10">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"></path></svg>
+    </button>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-lg shadow-xl z-50 hidden transition-all">
+        <span id="toastMessage">Notification</span>
+    </div>
+
+    <!-- Install Prompt -->
+    <div id="installPrompt" class="fixed bottom-4 left-4 right-4 bg-primary text-white p-4 rounded-xl shadow-2xl z-50 hidden md:left-auto md:right-4 md:w-96">
+        <div class="flex justify-between items-center">
+            <div>
+                <h3 class="font-bold">Install Class Tracker</h3>
+                <p class="text-sm text-indigo-100">Add to home screen for offline access</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="hideInstallPrompt()" class="px-3 py-1 text-sm">Later</button>
+                <button onclick="installApp()" class="bg-white text-primary px-4 py-1 rounded-lg text-sm font-semibold">Install</button>
+            </div>
+        </div>
+    </div>
+
+<div id="bulkAddChapterModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black bg-opacity-50 p-4 transition-opacity">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-fade-in">
+            <div class="p-6 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white">Bulk Add Chapters</h2>
+                <button onclick="closeBulkAddModal()" class="text-gray-400 hover:text-gray-500">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <form id="bulkAddChapterForm" class="p-6 space-y-4">
+                <input type="hidden" id="bulkAddSubjectId">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Paste Chapter Names (One per line)</label>
+                    <textarea id="bulkChapterList" required rows="6" class="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary" placeholder="Marketing Basics&#10;Consumer Behavior&#10;Brand Management..."></textarea>
+                    <p class="text-xs text-primary font-medium mt-2">Just paste names! We will number them automatically.</p>
+                </div>
+                <button type="submit" class="w-full bg-primary hover:bg-indigo-600 text-white font-semibold py-3 rounded-lg transition-transform active:scale-95 flex items-center justify-center gap-2">
+                    ⚡ Generate Chapters
+                </button>
+            </form>
+        </div>
+    </div>
+
+       <script>
+        // Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyAGlxOcfPzKQq8OV5jYIO2lKHq4mOVm7pE",
+            authDomain: "expense-pro-a2519.firebaseapp.com",
+            projectId: "expense-pro-a2519",
+            storageBucket: "expense-pro-a2519.appspot.com",
+            messagingSenderId: "506056518556",
+            appId: "1:506056518556:web:d6aec261afbe6a75433659"
+        };
+
+        // Initialize with error handling
+        try {
+            firebase.initializeApp(firebaseConfig);
+            console.log('Firebase initialized successfully');
+        } catch (e) {
+            console.error('Firebase init error:', e);
+        }
+
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        // Enable persistence for offline & instant loading
+        try {
+            db.enablePersistence({ synchronizeTabs: true }).catch(console.error);
+        } catch (e) {
+            console.error('Persistence error:', e);
+        }
+
+        let currentUser = null;
+        let subjects = [];
+        let attendance = {};
+        let notes = {};
+        let currentWeekOffset = 0;
+        let currentDate = new Date();
+        let selectedSubjectForChapter = null;
+        let selectedDayForChapter = null;
+        let deferredPrompt = null;
+        let nextClassData = null; // Used for scrolling
+
+                function getLocalDateString(dateObj) {
+            const year = dateObj.getFullYear();
+            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        // 🚀 NEW: 12-Hour Time Converter (Converts 19:00 to 7:00 PM)
+        function formatTime12Hour(time24) {
+            if (!time24) return '09:00 AM';
+            const [hourStr, minute] = time24.split(':');
+            let hour = parseInt(hourStr, 10);
+            const ampm = hour >= 12 ? 'PM' : 'AM';
+            hour = hour % 12 || 12; // Converts 0 to 12, and 13 to 1
+            return `${hour}:${minute} ${ampm}`;
+        }
+
+        // Auth
+        auth.onAuthStateChanged((user) => {
+            // This hides the loader once we know if the user is logged in or not
+            const loader = document.getElementById('loadingScreen');
+            if (loader) {
+                loader.style.opacity = '0';
+                setTimeout(() => loader.remove(), 500);
+            }
+
+            if (user) {
+                currentUser = user;
+                document.getElementById('userEmail').textContent = user.email;
+                document.getElementById('authScreen').classList.add('hidden-view');
+                document.getElementById('mainApp').classList.remove('hidden-view');
+                initApp();
+            } else {
+                currentUser = null;
+                document.getElementById('authScreen').classList.remove('hidden-view');
+                document.getElementById('mainApp').classList.add('hidden-view');
+            }
+        });
+
+        document.getElementById('authForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('emailInput').value;
+            const password = document.getElementById('passwordInput').value;
+            const isSignUpMode = document.getElementById('authBtnText').textContent === 'Sign Up';
+            
+            try {
+                if (isSignUpMode) {
+                    await auth.createUserWithEmailAndPassword(email, password);
+                    showToast('Account created successfully!');
+                } else {
+                    await auth.signInWithEmailAndPassword(email, password);
+                    showToast('Welcome back!');
+                }
+            } catch (error) {
+                console.error('Auth error:', error.code, error.message);
+                document.getElementById('authError').textContent = error.message;
+                document.getElementById('authError').classList.remove('hidden');
+            }
+        });
+
+        function toggleAuthMode() {
+            const isSignUp = document.getElementById('authBtnText').textContent.includes('In');
+            document.getElementById('authBtnText').textContent = isSignUp ? 'Sign Up' : 'Sign In';
+            document.getElementById('authToggleText').textContent = isSignUp ? 'Already have an account?' : 'Don\'t have an account?';
+            document.getElementById('authToggleBtn').textContent = isSignUp ? 'Sign In' : 'Sign Up';
+        }
+
+        function logout() {
+            auth.signOut();
+            toggleMenu();
+        }
+
+        // Init App
+        async function initApp() {
+            loadSubjects();
+            loadAttendance();
+            loadNotes();
+            generateWeek();
+            startCountdown();
+            renderCalendar();
+            
+            // Real-time listener for Subjects
+            db.collection('users').doc(currentUser.uid).collection('subjects')
+                .onSnapshot((snapshot) => {
+                    subjects = [];
+                    snapshot.forEach(doc => subjects.push({ id: doc.id, ...doc.data() }));
+                    updateSubjectsList();
+                    generateWeek();
+                    updateFilterOptions();
+                });
+        }
+
+        function loadSubjects() {
+            db.collection('users').doc(currentUser.uid).collection('subjects').get()
+                .then(snapshot => {
+                    subjects = [];
+                    snapshot.forEach(doc => subjects.push({ id: doc.id, ...doc.data() }));
+                    updateSubjectsList();
+                    updateFilterOptions();
+                });
+        }
+
+        function loadAttendance() {
+            db.collection('users').doc(currentUser.uid).collection('attendance')
+                .onSnapshot(snapshot => {
+                    attendance = {};
+                    snapshot.forEach(doc => attendance[doc.id] = doc.data());
+                    // Instantly sync UI when data changes
+                    generateWeek();
+                    renderCalendar();
+                    renderAttendanceView(); // 🚀 NEW
+                });
+        }
+
+        function loadNotes() {
+            db.collection('users').doc(currentUser.uid).collection('notes')
+                .onSnapshot(snapshot => {
+                    notes = {};
+                    snapshot.forEach(doc => notes[doc.id] = doc.data());
+                });
+        }
+
+        function readFileAsBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+                // Week Generation
+        function generateWeek() {
+            const container = document.getElementById('weekCards');
+            if(!container) return;
+            container.innerHTML = '';
+            
+            const today = new Date();
+            const startOfWeek = new Date(today);
+            
+            // 🚀 Monday Start Fix: Forces the week to start on Monday!
+            const dayOffset = today.getDay() === 0 ? 6 : today.getDay() - 1;
+            startOfWeek.setDate(today.getDate() - dayOffset + (currentWeekOffset * 7));
+            
+            const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const filterSubject = document.getElementById('subjectFilter')?.value || 'all';
+            
+            for (let i = 0; i < 7; i++) {
+                const date = new Date(startOfWeek);
+                date.setDate(startOfWeek.getDate() + i);
+                const dateStr = getLocalDateString(date);
+                const dayOfWeek = date.getDay();
+                
+                const displayDate = String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0') + '/' + date.getFullYear();
+                
+                const daySubjects = subjects.filter(s => s.scheduleDays?.includes(dayOfWeek));
+                daySubjects.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+                
+                if (filterSubject !== 'all') {
+                    const filtered = daySubjects.filter(s => s.id === filterSubject);
+                    if (filtered.length === 0) continue;
+                }
+                
+                const isToday = dateStr === getLocalDateString(new Date()); 
+                const card = document.createElement('div');
+                card.id = 'day-card-' + dateStr; 
+                card.className = `bg-white dark:bg-slate-800 rounded-xl shadow-lg p-4 ${isToday ? 'ring-2 ring-primary' : ''}`;
+                
+                let subjectsHtml = '';
+                
+                if (daySubjects.length === 0) {
+                    subjectsHtml = '<p class="text-gray-400 text-sm">No classes scheduled</p>';
+                } else {
+                    daySubjects.forEach(subject => {
+                        const attendanceData = attendance[dateStr]?.[subject.id] || {};
+                        const currentChapter = attendanceData.ChapterId ? 
+                            subject.Chapters?.find(l => l.id === attendanceData.ChapterId) : null;
+                        
+                        let recordButtonHtml = '';
+                        if (attendanceData.status === 'missed') {
+                            const isWatched = attendanceData.watchedRecording;
+                            recordButtonHtml = `
+                            <button onclick="toggleRecordedClass('${dateStr}', '${subject.id}')" 
+                                class="w-8 h-8 rounded-full ${isWatched ? 'bg-blue-500 text-white' : 'bg-gray-200 dark:bg-slate-700 text-blue-500'} flex items-center justify-center transition-colors shadow-sm" title="${isWatched ? 'Watched' : 'Mark as Watched'}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                            </button>
+                            `;
+                        }
+                        
+                        subjectsHtml += `
+                            <div class="border-t dark:border-gray-700 pt-3 mt-3 first:border-0 first:pt-0 first:mt-0">
+                                <div class="flex justify-between items-start mb-2">
+                                    <div>
+                                        <h4 class="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                            <span class="w-3 h-3 rounded-full" style="background-color: ${subject.color}"></span>
+                                            ${subject.name}
+                                        </h4>
+                                        <p class="text-xs text-gray-500 font-medium">${formatTime12Hour(subject.time)}</p>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button onclick="toggleDayAttendance('${dateStr}', '${subject.id}', 'attended')" 
+                                            class="w-8 h-8 rounded-full ${attendanceData.status === 'attended' ? 'bg-success text-white' : 'bg-gray-200 dark:bg-slate-700 text-success'} flex items-center justify-center transition-colors" title="Attended">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                        </button>
+                                        <button onclick="toggleDayAttendance('${dateStr}', '${subject.id}', 'missed')" 
+                                            class="w-8 h-8 rounded-full ${attendanceData.status === 'missed' ? 'bg-danger text-white' : 'bg-gray-200 dark:bg-slate-700 text-danger'} flex items-center justify-center transition-colors" title="Missed">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                        </button>
+                                        <button onclick="toggleDayAttendance('${dateStr}', '${subject.id}', 'cancelled')" 
+                                            class="w-8 h-8 rounded-full ${attendanceData.status === 'cancelled' ? 'bg-warning text-white' : 'bg-gray-200 dark:bg-slate-700 text-warning'} flex items-center justify-center transition-colors" title="Class Cancelled">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+                                        </button>
+                                        ${recordButtonHtml}
+                                    </div>
+                                </div>
+                                <div class="bg-gray-50 dark:bg-slate-700 rounded-lg p-3 mb-2">
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">${displayDate}</p> 
+                                    <p class="text-sm font-medium text-gray-900 dark:text-white mb-2">
+                                        ${currentChapter ? currentChapter.title : 'No Chapter selected'}
+                                    </p>
+                                    ${currentChapter ? `
+                                    <div class="flex gap-2">
+                                        <button onclick="removeChapterFromDay('${dateStr}', '${subject.id}')" 
+                                            class="flex-1 bg-red-100 dark:bg-red-900/30 text-danger text-sm py-2 rounded-lg hover:bg-red-200 transition-colors font-medium">
+                                            Remove
+                                        </button>
+                                        <button onclick="openSelectChapter('${dateStr}', '${subject.id}')" 
+                                            class="flex-1 bg-primary text-white text-sm py-2 rounded-lg hover:bg-indigo-600 transition-colors font-medium">
+                                            Change
+                                        </button>
+                                    </div>
+                                    ` : `
+                                    <button onclick="openSelectChapter('${dateStr}', '${subject.id}')" 
+                                        class="w-full bg-primary text-white text-sm py-2 rounded-lg hover:bg-indigo-600 transition-colors font-medium">
+                                        Select Chapter
+                                    </button>
+                                    `}
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-3">
+                        <div class="flex items-baseline gap-2"> 
+                            <h3 class="font-bold text-lg ${isToday ? 'text-primary' : 'text-gray-900 dark:text-white'}">${days[dayOfWeek]}</h3>
+                            <p class="text-sm text-gray-500">${displayDate}</p>
+                        </div>
+                        ${isToday ? '<span class="bg-primary text-white text-xs px-2 py-1 rounded-full">Today</span>' : ''}
+                    </div>
+                    ${subjectsHtml}
+                `;
+                container.appendChild(card);
+            }
+        }
+
+                        async function toggleDayAttendance(date, subjectId, statusType) {
+            // Use || {} so it doesn't crash if currentData is completely empty
+            const currentData = attendance[date]?.[subjectId] || {};
+            
+            // 🚀 THE FIX: Only demand a chapter if they are marking Attended or Missed!
+            if (statusType !== 'cancelled' && !currentData.ChapterId) {
+                showToast('❌ Please select a Chapter first!');
+                return;
+            }
+
+            const subject = subjects.find(s => s.id === subjectId);
+            const [hours, minutes] = (subject.time || '09:00').split(':');
+            const [year, month, day] = date.split('-');
+            const classTime = new Date(year, month - 1, day, hours, minutes);
+            
+            // 🚀 SMART UPGRADE: Let you mark it cancelled BEFORE the class starts!
+            if (statusType !== 'cancelled' && new Date() < classTime) {
+                showToast('⏳ Cannot mark attendance before class starts!');
+                return;
+            }
+
+            const ref = db.collection('users').doc(currentUser.uid).collection('attendance').doc(date);
+            
+            // If they are un-clicking the button, clear the data
+            if (currentData.status === statusType) {
+                await ref.update({ [subjectId]: firebase.firestore.FieldValue.delete() });
+                return;
+            }
+            
+            const updateData = { status: statusType, timestamp: firebase.firestore.FieldValue.serverTimestamp() };
+            
+            // Clean up old recording data if switching to Attended or Cancelled
+            if (statusType === 'attended' || statusType === 'cancelled') {
+                updateData.watchedRecording = firebase.firestore.FieldValue.delete();
+                updateData.watchedOn = firebase.firestore.FieldValue.delete();
+            }
+
+            // 🧹 If class is cancelled, remove any chapter they might have accidentally selected!
+            if (statusType === 'cancelled') {
+                updateData.ChapterId = firebase.firestore.FieldValue.delete();
+                updateData.ChapterTitle = firebase.firestore.FieldValue.delete();
+            }
+            
+            await ref.set({
+                [subjectId]: updateData
+            }, { merge: true });
+            
+            let toastMsg = '✅ Marked as attended!';
+            if (statusType === 'missed') toastMsg = '❌ Marked as missed';
+            if (statusType === 'cancelled') toastMsg = '🚫 Class Cancelled';
+            
+            showToast(toastMsg);
+        }
+
+        function openSelectChapter(date, subjectId) {
+            selectedDayForChapter = date;
+            selectedSubjectForChapter = subjectId;
+            const subject = subjects.find(s => s.id === subjectId);
+            document.getElementById('selectChapterDate').textContent = new Date(date).toLocaleDateString();
+            const list = document.getElementById('selectChapterList');
+            list.innerHTML = '';
+            
+            if (!subject.Chapters || subject.Chapters.length === 0) {
+                list.innerHTML = '<p class="text-gray-500 text-center py-4">No Chapters added yet.</p>';
+            } else {
+                // Sort Chapters by number automatically
+                const sortedChapters = [...subject.Chapters].sort((a, b) => (a.ChapterNumber || 0) - (b.ChapterNumber || 0));
+                
+                sortedChapters.forEach((Chapter) => {
+                    const div = document.createElement('div');
+                    div.className = 'Chapter-card bg-gray-50 dark:bg-slate-700 p-4 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-600';
+                    div.innerHTML = `
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h4 class="font-semibold text-gray-900 dark:text-white">${Chapter.title}</h4>
+                                <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">${Chapter.description || 'No description'}</p>
+                            </div>
+                            <span class="text-xs font-bold bg-primary text-white px-2 py-1 rounded">Chp ${Chapter.ChapterNumber || '-'}</span>
+                        </div>
+                    `;
+                    div.onclick = () => selectChapterForDay(Chapter);
+                    list.appendChild(div);
+                });
+            }
+            document.getElementById('selectChapterModal').classList.remove('hidden');
+        }
+
+                        function selectChapterForDay(Chapter) {
+            // 1. Lock in the exact IDs before the modal erases them!
+            const dateStr = selectedDayForChapter;
+            const subId = selectedSubjectForChapter;
+            
+            // 2. Save without 'await' (Firebase instantly updates the screen locally)
+            db.collection('users').doc(currentUser.uid).collection('attendance').doc(dateStr).set({
+                [subId]: {
+                    ChapterId: Chapter.id,
+                    ChapterTitle: Chapter.title,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                }
+            }, { merge: true }).catch(error => console.error('Background sync delayed:', error));
+            
+            // 3. Instantly show toast and close modal
+            showToast('Chapter selected!');
+            closeSelectChapterModal();
+        }
+
+        function closeSelectChapterModal() {
+            document.getElementById('selectChapterModal').classList.add('hidden');
+            selectedDayForChapter = null;
+            selectedSubjectForChapter = null;
+        }
+
+                function updateSubjectsList() {
+            const container = document.getElementById('subjectsList');
+            if(!container) return;
+            container.innerHTML = '';
+            
+            // 🚀 NEW: Sort subjects by First Scheduled Day, then by Time!
+            const sortedSubjects = [...subjects].sort((a, b) => {
+                const dayA = a.scheduleDays && a.scheduleDays.length > 0 ? Math.min(...a.scheduleDays) : 7;
+                const dayB = b.scheduleDays && b.scheduleDays.length > 0 ? Math.min(...b.scheduleDays) : 7;
+                if (dayA !== dayB) return dayA - dayB;
+                return (a.time || '00:00').localeCompare(b.time || '00:00');
+            });
+            
+            sortedSubjects.forEach(subject => {
+                const div = document.createElement('div');
+                div.className = 'bg-white dark:bg-slate-800 rounded-xl p-4 shadow';
+                const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                const scheduleText = subject.scheduleDays?.map(d => days[d]).join(', ') || 'No schedule';
+                
+                const sortedChapters = (subject.Chapters || []).sort((a, b) => (a.ChapterNumber || 0) - (b.ChapterNumber || 0));
+                
+                div.innerHTML = `
+                    <div class="flex justify-between items-center cursor-pointer" onclick="toggleChapters('Chapters-${subject.id}', 'icon-${subject.id}')">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-lg" style="background-color: ${subject.color || '#4F46E5'}">${subject.name.charAt(0)}</div>
+                            <div>
+                                <h3 class="font-bold text-gray-900 dark:text-white">${subject.name}</h3>
+                                <p class="text-sm text-gray-500">${scheduleText} at ${formatTime12Hour(subject.time)} • <span class="text-primary font-medium">${sortedChapters.length} Chapters</span></p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button onclick="event.stopPropagation(); editSubject('${subject.id}')" class="text-gray-400 hover:text-primary p-2 transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                            </button>
+                            <button onclick="event.stopPropagation(); deleteSubject('${subject.id}')" class="text-gray-400 hover:text-danger p-2 transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                            <svg id="icon-${subject.id}" class="w-5 h-5 text-gray-500 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </div>
+                    </div>
+                    
+                    <div id="Chapters-${subject.id}" class="hidden mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
+                        <div class="space-y-2 mb-4">
+                            ${sortedChapters.map(Chapter => `
+                                <div class="bg-gray-50 dark:bg-slate-700 p-3 rounded-lg flex justify-between items-center">
+                                    <div>
+                                        <p class="font-medium text-sm text-gray-900 dark:text-white">${Chapter.title}</p>
+                                        <p class="text-xs text-gray-500">${Chapter.description || 'No description'}</p>
+                                    </div>
+                                   <div class="flex items-center gap-3">
+                                        <span class="text-xs font-bold bg-primary text-white px-2 py-1 rounded">Chp ${Chapter.ChapterNumber || '-'}</span>
+                                        
+                                        <button onclick="editChapter('${subject.id}', '${Chapter.id}')" class="text-gray-400 hover:text-primary p-1 transition-colors" title="Edit Chapter">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                        </button>
+                                        
+                                        <button onclick="deleteChapter('${subject.id}', '${Chapter.id}')" class="text-gray-400 hover:text-danger p-1 transition-colors" title="Delete Chapter">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            `).join('') || '<p class="text-gray-400 text-sm">No Chapters added</p>'}
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="openAddChapterModal('${subject.id}')" class="flex-1 border-2 border-dashed border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 py-2 rounded-lg hover:border-primary hover:text-primary transition-colors text-sm font-medium">+ Add 1</button>
+                            <button onclick="openBulkAddModal('${subject.id}')" class="flex-1 border-2 border-dashed border-primary/50 text-primary py-2 rounded-lg hover:bg-primary/10 transition-colors text-sm font-medium">⚡ Bulk Paste</button>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+async function removeChapterFromDay(date, subjectId) {
+            if (!confirm('Remove this chapter? (This will also uncheck your attendance if marked)')) return;
+            
+            try {
+                const ref = db.collection('users').doc(currentUser.uid).collection('attendance').doc(date);
+                await ref.update({
+                    [subjectId]: firebase.firestore.FieldValue.delete()
+                });
+                showToast('🗑️ Chapter removed!');
+            } catch (error) {
+                console.error('Error removing chapter:', error);
+            }
+        }
+
+        function openAddSubjectModal() { document.getElementById('addSubjectModal').classList.remove('hidden'); }
+                let editingSubjectId = null; // This acts like a memory switch!
+
+        function closeAddSubjectModal() { 
+            document.getElementById('addSubjectModal').classList.add('hidden'); 
+            document.getElementById('addSubjectForm').reset(); 
+            editingSubjectId = null; // Resets the switch when closed
+        }
+
+        function selectColor(color) {
+            document.querySelectorAll('.color-btn').forEach(btn => btn.classList.remove('ring-2', 'ring-offset-2', 'ring-primary'));
+            event.target.classList.add('ring-2', 'ring-offset-2', 'ring-primary');
+            document.getElementById('newSubjectColor').value = color;
+        }
+
+        document.getElementById('addSubjectForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('newSubjectName').value;
+            const color = document.getElementById('newSubjectColor').value;
+            const time = document.getElementById('newSubjectTime').value;
+            const scheduleDays = Array.from(document.querySelectorAll('.schedule-day:checked')).map(cb => parseInt(cb.value));
+            
+            if (scheduleDays.length === 0) { showToast('Select at least one day'); return; }
+            
+            if (editingSubjectId) {
+                // 📝 THE SWITCH IS ON: WE ARE EDITING
+                const idToEdit = editingSubjectId;
+                showToast('Subject updated!');
+                closeAddSubjectModal();
+                
+                db.collection('users').doc(currentUser.uid).collection('subjects').doc(idToEdit).update({
+                    name, color, time, scheduleDays
+                }).catch(error => console.error('Error updating:', error));
+            } else {
+                // ➕ THE SWITCH IS OFF: WE ARE ADDING NEW
+                showToast('Subject added!');
+                closeAddSubjectModal();
+                
+                db.collection('users').doc(currentUser.uid).collection('subjects').add({
+                    name, color, time, scheduleDays, Chapters: [], createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                }).catch(error => console.error('Background sync delayed:', error));
+            }
+        });
+
+        function openAddChapterModal(subjectId) {
+            const subject = subjects.find(s => s.id === subjectId);
+            document.getElementById('addChapterSubjectName').textContent = subject.name;
+            document.getElementById('addChapterSubjectId').value = subjectId;
+            document.getElementById('addChapterModal').classList.remove('hidden');
+        }
+
+        let editingChapterId = null; // 🚀 NEW: Memory switch for editing chapters!
+
+        function closeAddChapterModal() { 
+            document.getElementById('addChapterModal').classList.add('hidden'); 
+            document.getElementById('addChapterForm').reset(); 
+            editingChapterId = null; // Resets the switch when closed
+        }
+
+        document.getElementById('addChapterForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const subjectId = document.getElementById('addChapterSubjectId').value;
+            const title = document.getElementById('newChapterTitle').value;
+            const description = document.getElementById('newChapterDescription').value;
+            const chapterNumInput = document.getElementById('newChapterNumber');
+            const ChapterNum = parseInt(chapterNumInput.value);
+            
+            const subject = subjects.find(s => s.id === subjectId);
+            
+            if (editingChapterId) {
+                // 📝 THE SWITCH IS ON: WE ARE EDITING AN EXISTING CHAPTER
+                // Check if the new number already exists (and isn't the one we are currently editing)
+                if (subject && subject.Chapters && subject.Chapters.some(l => l.ChapterNumber === ChapterNum && l.id !== editingChapterId)) {
+                    showToast('Chapter ' + ChapterNum + ' already exists!');
+                    return; 
+                }
+
+                // Find the chapter and update only its text/number
+                const updatedChapters = subject.Chapters.map(ch => {
+                    if (ch.id === editingChapterId) {
+                        return { ...ch, title, description, ChapterNumber: ChapterNum };
+                    }
+                    return ch;
+                });
+
+                db.collection('users').doc(currentUser.uid).collection('subjects').doc(subjectId).update({
+                    Chapters: updatedChapters
+                }).catch(error => console.error('Error updating chapter:', error));
+
+                showToast('Chapter updated!');
+                closeAddChapterModal(); // It closes the box after an edit!
+                
+            } else {
+                // ➕ THE SWITCH IS OFF: WE ARE ADDING NEW (Continuous Mode)
+                if (subject && subject.Chapters && subject.Chapters.some(l => l.ChapterNumber === ChapterNum)) {
+                    showToast('Chapter ' + ChapterNum + ' already exists!');
+                    return; 
+                }
+                
+                const newChapter = {
+                    id: 'Chapter_' + Date.now(), 
+                    title, description, 
+                    ChapterNumber: ChapterNum, 
+                    completedDates: [], 
+                    createdAt: getLocalDateString(new Date())
+                };
+                
+                db.collection('users').doc(currentUser.uid).collection('subjects').doc(subjectId).update({
+                    Chapters: firebase.firestore.FieldValue.arrayUnion(newChapter)
+                }).catch(error => console.error('Background sync delayed', error));
+                
+                showToast('Chapter ' + ChapterNum + ' added!');
+                
+                // CONTINUOUS ADDING (Keeps box open & auto-adds +1)
+                document.getElementById('newChapterTitle').value = '';
+                document.getElementById('newChapterDescription').value = '';
+                chapterNumInput.value = ChapterNum + 1;
+                document.getElementById('newChapterTitle').focus();
+            }
+        });
+
+        // 🚀 NEW FUNCTION: This triggers the edit form to open!
+        function editChapter(subjectId, chapterId) {
+            const subject = subjects.find(s => s.id === subjectId);
+            if (!subject || !subject.Chapters) return;
+            
+            const chapter = subject.Chapters.find(c => c.id === chapterId);
+            if (!chapter) return;
+
+            editingChapterId = chapterId; // Turn the switch ON
+            
+            // Fill the form with the chapter's existing details
+            document.getElementById('addChapterSubjectId').value = subjectId;
+            document.getElementById('newChapterTitle').value = chapter.title || '';
+            document.getElementById('newChapterDescription').value = chapter.description || '';
+            document.getElementById('newChapterNumber').value = chapter.ChapterNumber || '';
+            
+            // Pop the modal open
+            document.getElementById('addChapterModal').classList.remove('hidden');
+        }
+
+                        async function deleteSubject(subjectId) {
+            if (!confirm('Delete this subject and all its attendance records?')) return;
+            
+            try {
+                // 1. Delete the subject from the database
+                await db.collection('users').doc(currentUser.uid).collection('subjects').doc(subjectId).delete();
+                
+                // 2. Find and delete all calendar marks for this specific subject
+                for (const dateStr of Object.keys(attendance)) {
+                    if (attendance[dateStr][subjectId]) {
+                        await db.collection('users').doc(currentUser.uid).collection('attendance').doc(dateStr).update({
+                            [subjectId]: firebase.firestore.FieldValue.delete()
+                        });
+                    }
+                }
+                
+                showToast('Subject and attendance cleared');
+            } catch (error) {
+                showToast('Error: ' + error.message);
+            }
+        }
+
+        async function deleteChapter(subjectId, ChapterId) {
+            if (!confirm('Are you sure you want to delete this Chapter?')) return;
+            
+            try {
+                // Find the subject and filter out the deleted Chapter
+                const subject = subjects.find(s => s.id === subjectId);
+                const updatedChapters = subject.Chapters.filter(l => l.id !== ChapterId);
+                
+                // Update Firebase with the new, shorter list
+                await db.collection('users').doc(currentUser.uid).collection('subjects').doc(subjectId).update({
+                    Chapters: updatedChapters
+                });
+                
+                showToast('Chapter deleted!');
+            } catch (error) {
+                showToast('Error: ' + error.message);
+            }
+        }
+
+                function showView(viewName, pushToHistory = true) {
+            ['dashboard', 'calendar', 'subjects', 'notes', 'subjectChapters', 'ChapterClasses', 'attendance'].forEach(v => {
+                const el = document.getElementById(v + 'View');
+                if(el) el.classList.add('hidden-view');
+            });
+            const activeEl = document.getElementById(viewName + 'View');
+            if(activeEl) activeEl.classList.remove('hidden-view');
+            
+            if (viewName === 'notes') renderNotesSubjects();
+            if (viewName === 'calendar') renderCalendar();
+            if (viewName === 'subjects') updateSubjectsList();
+            if (viewName === 'attendance') renderAttendanceView(); // 🚀 NEW
+
+            if (pushToHistory) {
+                history.pushState({ view: viewName }, '', `#${viewName}`);
+            }
+        }
+
+        // Catches the physical phone back button tap
+        window.addEventListener('popstate', (event) => {
+            // Instantly close any open menus or modals first
+            document.querySelectorAll('.fixed.inset-0.z-50').forEach(m => m.classList.add('hidden'));
+            
+            // Go back to the previous screen instead of exiting the app
+            if (event.state && event.state.view) {
+                showView(event.state.view, false); 
+            } else {
+                showView('dashboard', false); 
+            }
+        });
+
+        // Sets Dashboard as the baseline so you can't back out accidentally
+        window.addEventListener('DOMContentLoaded', () => {
+            history.replaceState({ view: 'dashboard' }, '', '#dashboard');
+        });
+
+        function renderNotesSubjects() {
+            const container = document.getElementById('notesSubjectsList');
+            if(!container) return;
+            container.innerHTML = '';
+            subjects.forEach(subject => {
+                const div = document.createElement('div');
+                div.className = 'bg-white dark:bg-slate-800 rounded-xl p-4 shadow flex justify-between items-center cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors';
+                div.onclick = () => showSubjectChapters(subject);
+                div.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold" style="background-color: ${subject.color || '#4F46E5'}">${subject.name.charAt(0)}</div>
+                        <div>
+                            <h3 class="font-bold text-gray-900 dark:text-white">${subject.name}</h3>
+                            <p class="text-sm text-gray-500">${subject.Chapters?.length || 0} chapters</p>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function showSubjectChapters(subject) {
+            window.currentNotesSubject = subject;
+            document.getElementById('notesSubjectTitle').textContent = subject.name;
+            const container = document.getElementById('subjectChaptersList');
+            container.innerHTML = '';
+            
+            if (!subject.Chapters || subject.Chapters.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-8">No Chapters added</p>';
+            } else {
+                subject.Chapters.forEach(Chapter => {
+                    const div = document.createElement('div');
+                    div.className = 'bg-white dark:bg-slate-800 rounded-xl p-4 shadow cursor-pointer';
+                    div.onclick = () => showChapterClasses(subject, Chapter);
+                    div.innerHTML = `<h4 class="font-semibold text-gray-900 dark:text-white">${Chapter.title}</h4>`;
+                    container.appendChild(div);
+                });
+            }
+            showView('subjectChapters');
+        }
+
+        function backToNotes() { showView('notes'); }
+        function backToSubjectChapters() { showView('subjectChapters'); }
+
+                function showChapterClasses(subject, Chapter) {
+            window.currentNotesChapter = Chapter;
+            document.getElementById('ChapterClassesTitle').textContent = Chapter.title;
+            const container = document.getElementById('ChapterClassesList');
+            container.innerHTML = '';
+            
+            const classes = [];
+            Object.entries(attendance).forEach(([date, data]) => {
+                Object.entries(data).forEach(([subjId, att]) => {
+                    if (subjId === subject.id && att.ChapterId === Chapter.id) classes.push({ date, ...att });
+                });
+            });
+            classes.sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            if (classes.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-8">No classes recorded</p>';
+            } else {
+                classes.forEach(cls => {
+                    const noteId = `${subject.id}_${Chapter.id}_${cls.date}`;
+                    const hasNote = notes[noteId];
+                    
+                    // 🚀 NEW: Advanced Badge Logic for Notes Section!
+                    let statusIcon = '<span class="text-gray-400 text-xs font-medium px-2 py-1 bg-gray-100 dark:bg-slate-700 rounded flex items-center gap-1">Pending</span>';
+
+                    if (cls.status === 'attended') {
+                        statusIcon = '<span class="text-success text-xs font-bold flex items-center gap-1 bg-success/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Attended</span>';
+                    } else if (cls.status === 'cancelled') {
+                        statusIcon = '<span class="text-warning text-xs font-bold flex items-center gap-1 bg-warning/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg> Cancelled</span>';
+                    } else if (cls.status === 'missed') {
+                        if (cls.watchedRecording) {
+                            statusIcon = `
+                                <div class="flex flex-col items-end gap-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-danger text-[10px] font-bold flex items-center gap-1 bg-danger/10 px-1.5 py-0.5 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Missed</span>
+                                        <span class="text-blue-500 text-xs font-bold flex items-center gap-1 bg-blue-500/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg> Recorded</span>
+                                    </div>
+                                    <span class="text-[10px] text-gray-500 font-medium">Watched: ${cls.watchedOn}</span>
+                                </div>
+                            `;
+                        } else {
+                            statusIcon = '<span class="text-danger text-xs font-bold flex items-center gap-1 bg-danger/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Missed</span>';
+                        }
+                    }
+
+                    const div = document.createElement('div');
+                    div.className = 'bg-white dark:bg-slate-800 rounded-xl p-4 shadow mb-4';
+                    div.innerHTML = `
+                        <div class="flex justify-between items-center mb-4">
+                            <p class="font-bold text-gray-900 dark:text-white">${cls.date}</p>
+                            <div>${statusIcon}</div>
+                        </div>
+                        ${hasNote ? `
+                            <button onclick="viewNote('${noteId}')" class="w-full bg-primary hover:bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm">📄 View Note</button>
+                            <button onclick="deleteNote('${noteId}')" class="w-full mt-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/40 text-danger py-2 rounded-xl text-sm font-bold transition-colors">Delete</button>
+                        ` : `
+                            <button onclick="uploadNote('${noteId}')" class="w-full border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-primary hover:text-primary py-3 rounded-xl text-sm font-bold text-gray-500 dark:text-gray-400 transition-colors">☁️ Upload Note</button>
+                        `}
+                        <input type="file" id="file-${noteId}" class="hidden" accept=".pdf,.png,.jpg,.jpeg" onchange="handleFileUpload('${noteId}', this)">
+                    `;
+                    container.appendChild(div);
+                });
+            }
+            showView('ChapterClasses');
+        }
+
+        function uploadNote(noteId) { document.getElementById(`file-${noteId}`).click(); }
+
+        async function handleFileUpload(noteId, input) {
+            const file = input.files[0];
+            if (!file) return;
+            if (file.size > 750000) { showToast('Max 750KB for database.'); return; }
+            showToast('Uploading...');
+            try {
+                const base64 = await readFileAsBase64(file);
+                await db.collection('users').doc(currentUser.uid).collection('notes').doc(noteId).set({
+                    filename: file.name, base64: base64, type: file.type, uploadedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                showToast('Note saved!');
+                showChapterClasses(window.currentNotesSubject, window.currentNotesChapter);
+            } catch (error) { showToast('Upload failed: ' + error.message); }
+        }
+
+                        function viewNote(noteId) {
+            const note = notes[noteId];
+            if (!note || !note.base64) return;
+            
+            try {
+                // 1. Split the text to get the raw data and file type
+                const arr = note.base64.split(',');
+                const mime = arr[0].match(/:(.*?);/)[1];
+                const bstr = atob(arr[1]);
+                let n = bstr.length;
+                const u8arr = new Uint8Array(n);
+                
+                // 2. Convert it back into a real file format (Blob)
+                while(n--) {
+                    u8arr[n] = bstr.charCodeAt(n);
+                }
+                const blob = new Blob([u8arr], {type: mime});
+                
+                // 3. Create a temporary local URL
+                const blobUrl = URL.createObjectURL(blob);
+                
+                // 4. Force the phone to VIEW it in a new tab instead of downloading
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.target = '_blank'; // 🚀 FIXED: This tells it to OPEN in a viewer, not download!
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                // 5. Clean up phone memory after a slight delay
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+                
+            } catch (error) {
+                console.error('Error opening file:', error);
+                showToast('❌ Error opening file. Try re-uploading.');
+            }
+        }
+
+        async function deleteNote(noteId) {
+            if (!confirm('Delete this note?')) return;
+            await db.collection('users').doc(currentUser.uid).collection('notes').doc(noteId).delete();
+            showToast('Note deleted');
+            showChapterClasses(window.currentNotesSubject, window.currentNotesChapter);
+        }
+
+        function toggleWeekFilter() { document.getElementById('weekFilter').classList.toggle('hidden'); }
+
+        function changeWeek(direction, reset = false) {
+            window.attendanceSingleDate = null; // 🚀 NEW: Clears Single Day Mode when navigating!
+            
+            if (reset) currentWeekOffset = 0; else currentWeekOffset += direction;
+            const label = document.getElementById('weekLabel');
+            
+            let text = '';
+            if (currentWeekOffset === 0) text = 'This Week';
+            else if (currentWeekOffset === -1) text = 'Last Week';
+            else if (currentWeekOffset === 1) text = 'Next Week';
+            else if (currentWeekOffset < 0) text = Math.abs(currentWeekOffset) + ' Weeks Ago';
+            else text = currentWeekOffset + ' Weeks Ahead';
+            
+            if (label) label.textContent = text;
+            
+            const attLabel = document.getElementById('attendanceWeekLabel');
+            if (attLabel) attLabel.textContent = text;
+            
+            generateWeek();
+            renderAttendanceView();
+        }
+
+        function applyFilters() { generateWeek(); }
+
+        function updateFilterOptions() {
+            const select = document.getElementById('subjectFilter');
+            if(!select) return;
+            select.innerHTML = '<option value="all">All Subjects</option>';
+            subjects.forEach(s => { select.innerHTML += `<option value="${s.id}">${s.name}</option>`; });
+        }
+
+                function renderCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            const calMonth = document.getElementById('calendarMonth');
+            if(!calMonth) return;
+            calMonth.textContent = new Date(year, month).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            
+            let firstDay = new Date(year, month, 1).getDay();
+            // 🚀 Shift calendar layout to start on Monday
+            firstDay = firstDay === 0 ? 6 : firstDay - 1; 
+            
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+            
+            for (let i = 0; i < firstDay; i++) grid.appendChild(document.createElement('div'));
+            
+            const today = getLocalDateString(new Date());
+            
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const dayOfWeek = new Date(dateStr).getDay();
+                
+                const daySubjects = subjects.filter(s => s.scheduleDays?.includes(dayOfWeek));
+                daySubjects.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+                
+                const att = attendance[dateStr] || {};
+                
+                let dotsHtml = '<div class="flex flex-wrap justify-center gap-1 mt-1 px-1 w-full">';
+                daySubjects.forEach(sub => {
+                    const record = att[sub.id];
+                    if (record?.status === 'attended') {
+                        dotsHtml += '<div class="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-success"></div>'; 
+                    } else if (record?.status === 'cancelled') {
+                        // 🚀 NEW: Yellow dot for Cancelled classes!
+                        dotsHtml += '<div class="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-warning"></div>'; 
+                    } else if (record?.status === 'missed') {
+                        if (record?.watchedRecording) {
+                            dotsHtml += '<div class="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-blue-500"></div>'; 
+                        } else {
+                            dotsHtml += '<div class="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-danger"></div>'; 
+                        }
+                    } else if (dateStr < today) {
+                        dotsHtml += '<div class="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-gray-300 dark:bg-slate-600"></div>'; 
+                    } else {
+                        dotsHtml += '<div class="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full border border-gray-300 dark:border-gray-500"></div>'; 
+                    }
+                });
+                dotsHtml += '</div>';
+
+                const isToday = dateStr === today;
+                const hasSubjects = daySubjects.length > 0;
+                
+                let bgClass = 'bg-gray-50 dark:bg-slate-700/50';
+                if (isToday) bgClass = 'bg-indigo-50 dark:bg-indigo-900/20 ring-2 ring-primary';
+                
+                const div = document.createElement('div');
+                div.className = `calendar-day aspect-square rounded-xl flex flex-col items-center justify-center cursor-pointer ${bgClass} transition-all hover:shadow-md`;
+                
+                div.onclick = () => {
+                    window.attendanceSingleDate = dateStr;
+                    showView('attendance');
+                };
+                
+                const textClass = hasSubjects ? 'text-gray-900 dark:text-white font-bold' : 'text-gray-400 dark:text-gray-500 font-medium';
+                
+                div.innerHTML = `
+                    <span class="text-sm md:text-base ${textClass}">${day}</span>
+                    ${hasSubjects ? dotsHtml : ''}
+                `;
+                grid.appendChild(div);
+            }
+        }
+
+        function changeMonth(delta) { currentDate.setMonth(currentDate.getMonth() + delta); renderCalendar(); }
+
+        function startCountdown() { updateCountdown(); setInterval(updateCountdown, 1000); }
+
+        function updateCountdown() {
+            const now = new Date();
+            let nextClass = null;
+            
+            for (let i = 0; i < 7; i++) {
+                const checkDate = new Date(now);
+                checkDate.setDate(now.getDate() + i);
+                const dayStr = getLocalDateString(checkDate);
+                const dayOfWeek = checkDate.getDay();
+                
+                const daySubjects = subjects.filter(s => s.scheduleDays?.includes(dayOfWeek));
+daySubjects.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+                for (const sub of daySubjects) {
+                    const [hours, minutes] = (sub.time || '09:00').split(':');
+                    const classTime = new Date(checkDate);
+                    classTime.setHours(parseInt(hours), parseInt(minutes), 0);
+                    
+                    if (classTime > now) {
+                        nextClass = { date: classTime, subject: sub, dateStr: dayStr };
+                        break;
+                    }
+                }
+                if (nextClass) break;
+            }
+            
+            if (!nextClass) {
+                if(document.getElementById('countdownTimer')) {
+                    document.getElementById('countdownTimer').textContent = '--:--:--';
+                    document.getElementById('nextSubjectName').textContent = 'No upcoming classes';
+                    document.getElementById('nextClassExactTime').textContent = '--:--';
+                    document.getElementById('nextClassTime').textContent = '--/--/----';
+                }
+                return;
+            }
+
+            nextClassData = nextClass;
+            const diff = nextClass.date - now;
+            const h = Math.floor(diff / (1000 * 60 * 60));
+            const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+            const s = Math.floor((diff % (1000 * 60)) / 1000);
+            
+            if(document.getElementById('countdownTimer')) {
+                document.getElementById('countdownTimer').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                document.getElementById('nextSubjectName').textContent = nextClass.subject.name;
+                const [rawH, rawM] = (nextClass.subject.time || '09:00').split(':');
+const ampm = rawH >= 12 ? 'PM' : 'AM';
+const formattedH = (rawH % 12) || 12;
+document.getElementById('nextClassExactTime').textContent = `${formattedH}:${rawM} ${ampm}`;
+                document.getElementById('nextClassTime').textContent = nextClass.date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+            }
+        }
+
+        function scrollToNextClass() {
+            if (!nextClassData) return;
+            showView('dashboard'); 
+            
+            let targetId = 'day-card-' + nextClassData.dateStr;
+            let targetElement = document.getElementById(targetId);
+            
+            if (!targetElement) {
+                currentWeekOffset = 0; generateWeek();
+                document.getElementById('weekLabel').textContent = 'This Week';
+                targetElement = document.getElementById(targetId);
+                
+                if (!targetElement) {
+                    currentWeekOffset = 1; generateWeek();
+                    document.getElementById('weekLabel').textContent = 'Next Week';
+                    targetElement = document.getElementById(targetId);
+                }
+            }
+            
+            if (targetElement) {
+                targetElement.classList.add('ring-4', 'ring-primary', 'transform', 'scale-[1.02]', 'transition-all', 'duration-300');
+                targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setTimeout(() => targetElement.classList.remove('ring-4', 'ring-primary', 'transform', 'scale-[1.02]'), 1500);
+            }
+        }
+
+        function toggleMenu() {
+            const menu = document.getElementById('sideMenu');
+            const panel = document.getElementById('menuPanel');
+            if (menu.classList.contains('hidden')) {
+                menu.classList.remove('hidden');
+                setTimeout(() => panel.classList.remove('translate-x-full'), 10);
+            } else {
+                panel.classList.add('translate-x-full');
+                setTimeout(() => menu.classList.add('hidden'), 300);
+            }
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault(); deferredPrompt = e;
+            setTimeout(() => document.getElementById('installPrompt').classList.remove('hidden'), 2000);
+        });
+        function hideInstallPrompt() { document.getElementById('installPrompt').classList.add('hidden'); }
+        async function installApp() {
+            if (!deferredPrompt) return;
+            
+            // 1. Hide your blue custom popup immediately on the first click
+            hideInstallPrompt(); 
+            
+            // 2. Show the official native browser install dialog
+            deferredPrompt.prompt();
+            
+            // 3. Wait for the user to click install
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') showToast('App installed!');
+            
+            deferredPrompt = null; 
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('[id^="menu-"]') && !e.target.closest('button')) {
+                document.querySelectorAll('[id^="menu-"]').forEach(m => m.classList.add('hidden'));
+            }
+        });
+
+        async function editSubjectName(subjectId, currentName) {
+            const newName = prompt("Enter new subject name:", currentName);
+            
+            if (newName && newName.trim() !== "" && newName !== currentName) {
+                try {
+                    await db.collection('users').doc(currentUser.uid).collection('subjects').doc(subjectId).update({
+                        name: newName.trim()
+                    });
+                    showToast('✏️ Subject name updated!');
+                } catch (error) {
+                    showToast('Error: ' + error.message);
+                }
+            }
+        }
+
+        // Dark Mode Logic
+        function initTheme() {
+            if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('themeIconLight').classList.remove('hidden');
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('themeIconDark').classList.remove('hidden');
+            }
+        }
+        
+        function toggleTheme() {
+            const html = document.documentElement;
+            const isDark = html.classList.toggle('dark');
+            
+            if (isDark) {
+                localStorage.theme = 'dark';
+                document.getElementById('themeIconLight').classList.remove('hidden');
+                document.getElementById('themeIconDark').classList.add('hidden');
+            } else {
+                localStorage.theme = 'light';
+                document.getElementById('themeIconLight').classList.add('hidden');
+                document.getElementById('themeIconDark').classList.remove('hidden');
+            }
+        }
+        
+        // Run when page loads
+        initTheme();
+
+function editSubject(subjectId) {
+            const subject = subjects.find(s => s.id === subjectId);
+            if (!subject) return;
+            
+            editingSubjectId = subjectId; // Tells the form we are editing
+            
+            // 1. Fill in the text and time
+            document.getElementById('newSubjectName').value = subject.name || '';
+            document.getElementById('newSubjectColor').value = subject.color || '#4F46E5';
+            document.getElementById('newSubjectTime').value = subject.time || '09:00';
+            
+            // 2. Check the correct schedule days
+            document.querySelectorAll('.schedule-day').forEach(cb => {
+                cb.checked = subject.scheduleDays && subject.scheduleDays.includes(parseInt(cb.value));
+            });
+            
+            // 3. Open the Modal!
+            document.getElementById('addSubjectModal').classList.remove('hidden');
+        }
+
+// --- BULK CHAPTER ADDING SYSTEM ---
+        function openBulkAddModal(subjectId) {
+            document.getElementById('bulkAddSubjectId').value = subjectId;
+            document.getElementById('bulkAddChapterModal').classList.remove('hidden');
+        }
+
+        function closeBulkAddModal() {
+            document.getElementById('bulkAddChapterModal').classList.add('hidden');
+            document.getElementById('bulkAddChapterForm').reset();
+        }
+
+        document.getElementById('bulkAddChapterForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const subjectId = document.getElementById('bulkAddSubjectId').value;
+            const text = document.getElementById('bulkChapterList').value;
+            
+            // 1. Read the pasted text and split it line by line
+            const lines = text.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+            
+            if (lines.length === 0) {
+                showToast('❌ Please paste at least one chapter name!');
+                return;
+            }
+
+            const subject = subjects.find(s => s.id === subjectId);
+            if (!subject) return;
+
+            // 2. Find the highest chapter number so we don't start at 1 if you already have chapters!
+            let startingNum = 1;
+            if (subject.Chapters && subject.Chapters.length > 0) {
+                const maxNum = Math.max(...subject.Chapters.map(c => c.ChapterNumber || 0));
+                startingNum = maxNum + 1;
+            }
+
+            // 3. Create a massive array of all the new chapters instantly
+            const newChapters = lines.map((title, index) => {
+                return {
+                    id: 'Chapter_' + Date.now() + '_' + index, 
+                    title: title, 
+                    description: '', 
+                    ChapterNumber: startingNum + index, // Auto-numbers them perfectly
+                    completedDates: [], 
+                    createdAt: getLocalDateString(new Date())
+                };
+            });
+
+            // 4. Save ALL of them to Firebase in one single background command
+            db.collection('users').doc(currentUser.uid).collection('subjects').doc(subjectId).update({
+                // The '...' spreads the array out so Firebase saves them all at once!
+                Chapters: firebase.firestore.FieldValue.arrayUnion(...newChapters)
+            }).catch(error => console.error('Bulk sync delayed:', error));
+
+            // 5. Close window and show success
+            showToast(`⚡ ${newChapters.length} Chapters generated instantly!`);
+            closeBulkAddModal();
+        });
+
+        // --- WEEKLY ATTENDANCE LIST ENGINE ---
+        function renderAttendanceView() {
+            const container = document.getElementById('attendanceListContainer');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            let hasClasses = false;
+            let daysToRender = [];
+
+            if (window.attendanceSingleDate) {
+                daysToRender.push(new Date(window.attendanceSingleDate));
+                document.getElementById('attendanceWeekLabel').textContent = 'Selected Day';
+                
+                container.innerHTML = `
+                    <div class="mb-4 flex justify-between items-center bg-indigo-50 dark:bg-slate-700/50 p-3 rounded-lg border border-indigo-100 dark:border-gray-600 animate-fade-in">
+                        <span class="text-sm text-indigo-800 dark:text-indigo-300 font-bold flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg> Single Day Mode</span>
+                        <button onclick="window.attendanceSingleDate = null; document.getElementById('attendanceWeekLabel').textContent = 'This Week'; renderAttendanceView();" class="text-xs bg-primary hover:bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-bold transition-colors shadow-sm">View Full Week</button>
+                    </div>
+                `;
+            } else {
+                const today = new Date();
+                const startOfWeek = new Date(today);
+                
+                // 🚀 Monday Start Fix
+                const dayOffset = today.getDay() === 0 ? 6 : today.getDay() - 1;
+                startOfWeek.setDate(today.getDate() - dayOffset + (currentWeekOffset * 7));
+                
+                for (let i = 0; i < 7; i++) {
+                    const d = new Date(startOfWeek);
+                    d.setDate(startOfWeek.getDate() + i);
+                    daysToRender.push(d);
+                }
+            }
+
+            daysToRender.forEach(date => {
+                const dateStr = getLocalDateString(date);
+                const dayOfWeek = date.getDay();
+                const displayDate = String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0') + '/' + date.getFullYear();
+
+                const daySubjects = subjects.filter(s => s.scheduleDays?.includes(dayOfWeek));
+                daySubjects.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+                if (daySubjects.length === 0) return; 
+
+                hasClasses = true;
+                const card = document.createElement('div');
+                card.className = 'bg-white dark:bg-slate-800 rounded-xl shadow p-4 border border-gray-50 dark:border-gray-700 mb-4 animate-fade-in';
+
+                let classesHtml = '';
+                daySubjects.forEach(subject => {
+                    const record = attendance[dateStr]?.[subject.id];
+                    let statusIcon = '<span class="text-gray-400 text-xs font-medium px-2 py-1 bg-gray-100 dark:bg-slate-700 rounded flex items-center gap-1">Pending</span>';
+
+                    if (record?.status === 'attended') {
+                        statusIcon = '<span class="text-success text-xs font-bold flex items-center gap-1 bg-success/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Attended</span>';
+                    } else if (record?.status === 'cancelled') {
+                        statusIcon = '<span class="text-warning text-xs font-bold flex items-center gap-1 bg-warning/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg> Cancelled</span>';
+                    } else if (record?.status === 'missed') {
+                        if (record?.watchedRecording) {
+                            statusIcon = `
+                                <div class="flex flex-col items-end gap-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-danger text-[10px] font-bold flex items-center gap-1 bg-danger/10 px-1.5 py-0.5 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Missed</span>
+                                        <span class="text-blue-500 text-xs font-bold flex items-center gap-1 bg-blue-500/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg> Recorded</span>
+                                    </div>
+                                    <span class="text-[10px] text-gray-500 font-medium">Watched: ${record.watchedOn}</span>
+                                </div>
+                            `;
+                        } else {
+                            statusIcon = '<span class="text-danger text-xs font-bold flex items-center gap-1 bg-danger/10 px-2 py-1 rounded"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> Missed</span>';
+                        }
+                    }
+
+                    classesHtml += `
+                        <div class="flex justify-between items-center py-3 border-t dark:border-gray-700 first:border-0 first:pt-0">
+                            <div>
+                                <p class="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${subject.color}"></span>
+                                    ${subject.name}
+                                </p>
+                                <p class="text-xs text-gray-500 mt-1 font-medium">${formatTime12Hour(subject.time)} ${record?.ChapterTitle ? `<span class="text-primary opacity-80 font-medium ml-1">• ${record.ChapterTitle}</span>` : ''}</p>
+                            </div>
+                            <div>${statusIcon}</div>
+                        </div>
+                    `;
+                });
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-end pb-2 mb-3 border-b border-gray-100 dark:border-gray-700">
+                        <div>
+                            <h3 class="font-bold text-gray-900 dark:text-white">${days[dayOfWeek]}</h3>
+                            <p class="text-xs text-gray-500">${displayDate}</p>
+                        </div>
+                        ${dateStr === getLocalDateString(new Date()) ? '<span class="bg-primary text-white text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded">Today</span>' : ''}
+                    </div>
+                    ${classesHtml}
+                `;
+                container.appendChild(card);
+            });
+
+            if (!hasClasses) {
+                container.innerHTML += '<div class="text-center py-12 text-gray-500 bg-white dark:bg-slate-800 rounded-xl shadow border border-dashed border-gray-200 dark:border-gray-700">No classes scheduled for this date.</div>';
+            }
+        }
+
+// --- RECORDED CLASS TOGGLE SYSTEM ---
+        // --- RECORDED CLASS TOGGLE SYSTEM ---
+        async function toggleRecordedClass(date, subjectId) {
+            const currentData = attendance[date]?.[subjectId];
+            if (!currentData || currentData.status !== 'missed') return; 
+
+            const ref = db.collection('users').doc(currentUser.uid).collection('attendance').doc(date);
+            
+            if (currentData.watchedRecording) {
+                await ref.set({ [subjectId]: { watchedRecording: firebase.firestore.FieldValue.delete(), watchedOn: firebase.firestore.FieldValue.delete() } }, { merge: true });
+                showToast('Removed watched mark');
+            } else {
+                const today = new Date();
+                const displayDate = String(today.getDate()).padStart(2, '0') + '/' + String(today.getMonth() + 1).padStart(2, '0') + '/' + today.getFullYear();
+                
+                await ref.set({ [subjectId]: { watchedRecording: true, watchedOn: displayDate } }, { merge: true });
+                showToast('▶️ Marked as watched!');
+            }
+        }
+
+        // --- SMART SCROLL TO TOP BUTTON ---
+        window.addEventListener('scroll', () => {
+            const scrollBtn = document.getElementById('scrollToTopBtn');
+            if (!scrollBtn) return;
+            
+            // If scrolled down more than 250 pixels, show the button
+            if (window.scrollY > 250) {
+                scrollBtn.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-10');
+                scrollBtn.classList.add('opacity-100', 'pointer-events-auto', 'translate-y-0');
+            } else {
+                // Hide it when near the top
+                scrollBtn.classList.add('opacity-0', 'pointer-events-none', 'translate-y-10');
+                scrollBtn.classList.remove('opacity-100', 'pointer-events-auto', 'translate-y-0');
+            }
+        });
+    </script>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').then(reg => {
+                    reg.onupdatefound = () => {
+                        const installingWorker = reg.installing;
+                        installingWorker.onstatechange = () => {
+                            if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                // Tells the new Service Worker to take over immediately
+                                installingWorker.postMessage({ type: 'SKIP_WAITING' });
+                            }
+                        };
+                    };
+                });
+
+                // When the new worker takes over, automatically reload the page once
+                let refreshing = false;
+                navigator.serviceWorker.addEventListener('controllerchange', () => {
+                    if (!refreshing) {
+                        refreshing = true;
+                        window.location.reload();
+                    }
+                });
+            });
+        }
+
+                function toggleChapters(containerId, iconId) {
+            const container = document.getElementById(containerId);
+            const icon = document.getElementById(iconId);
+            
+            if (container.classList.contains('hidden')) {
+                container.classList.remove('hidden');
+                icon.classList.add('rotate-180'); 
+            } else {
+                container.classList.add('hidden');
+                icon.classList.remove('rotate-180'); 
+            }
+        } 
+
+                // --- MAGIC SHARE MENU LOGIC (FIXED BLINK) ---
+        function openMagicShare() {
+            const menu = document.getElementById('sideMenu');
+            const panel = document.getElementById('menuPanel');
+            let delayToOpen = 10; 
+
+            // 1. Close sidebar first and set a delay to prevent blinking
+            if (menu && !menu.classList.contains('hidden')) {
+                panel.classList.add('translate-x-full');
+                setTimeout(() => menu.classList.add('hidden'), 300);
+                delayToOpen = 300; // 🚀 Wait 300ms for sidebar to disappear
+            }
+            
+            setTimeout(() => {
+                const overlay = document.getElementById('magicShareOverlay');
+                if (!overlay) return; 
+                
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex'); 
+                
+                setTimeout(() => {
+                    overlay.classList.remove('opacity-0');
+                    overlay.classList.add('opacity-100');
+                }, 10);
+                
+                setTimeout(() => {
+                    const box = document.getElementById('magicMenuBox');
+                    if(box) box.classList.add('active');
+                }, 400);
+            }, delayToOpen);
+        }
+
+        function closeMagicShare(e) {
+            if (e && e.target.closest('#magicMenuBox') && !e.target.closest('#closeShareBtn')) {
+                if(!e.target.closest('.toggle')) return; 
+            }
+            const overlay = document.getElementById('magicShareOverlay');
+            const box = document.getElementById('magicMenuBox');
+            if(box) box.classList.remove('active');
+            if(overlay) {
+                overlay.classList.remove('opacity-100');
+                overlay.classList.add('opacity-0');
+                setTimeout(() => {
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('flex'); 
+                }, 500);
+            }
+        }
+
+        function toggleMagicMenu(e) {
+            e.stopPropagation(); 
+            const box = document.getElementById('magicMenuBox');
+            if(box) box.classList.toggle('active');
+        }
+
+        function triggerShare(e, platform) {
+            e.preventDefault();
+            const url = 'https://studytracker3.netlify.app/';
+            const text = 'Manage your classes perfectly with Class Tracker!';
+            const encodedUrl = encodeURIComponent(url);
+            const encodedText = encodeURIComponent(text + ' ');
+            let appLink = '';
+            let webLink = '';
+
+            if (platform === 'whatsapp') {
+                appLink = `whatsapp://send?text=${encodedText}${encodedUrl}`;
+                webLink = `https://api.whatsapp.com/send?text=${encodedText}${encodedUrl}`;
+            } else if (platform === 'twitter') {
+                appLink = `twitter://post?message=${encodedText}${encodedUrl}`;
+                webLink = `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`;
+            } else if (platform === 'facebook') {
+                appLink = `fb://share/?href=${encodedUrl}`;
+                webLink = `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`;
+            } else if (platform === 'linkedin') {
+                appLink = `linkedin://shareArticle?url=${encodedUrl}`;
+                webLink = `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`;
+            } else if (platform === 'reddit') {
+                appLink = `reddit://submit?url=${encodedUrl}&title=${encodedText}`;
+                webLink = `https://www.reddit.com/submit?url=${encodedUrl}&title=${encodedText}`;
+            } else if (platform === 'instagram') {
+                appLink = `instagram://camera`; 
+                webLink = `https://instagram.com`;
+            }
+
+            const iframe = document.createElement('iframe');
+            iframe.style.display = 'none';
+            iframe.src = appLink;
+            document.body.appendChild(iframe);
+            setTimeout(() => {
+                document.body.removeChild(iframe);
+                window.open(webLink, '_blank');
+            }, 1500);
+        }
+    </script>
+
+    <div id="magicShareOverlay" class="fixed inset-0 z-[150] hidden flex-col items-center justify-center transition-opacity duration-500 opacity-0" onclick="closeMagicShare(event)">
+        
+        <button onclick="closeMagicShare(event)" class="absolute top-6 right-6 text-white bg-white/10 p-3 rounded-full hover:bg-white/20 transition-colors" id="closeShareBtn">
+            <svg class="w-6 h-6 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+
+        <div class="magic-menu" id="magicMenuBox">
+            <div class="toggle shadow-xl" onclick="toggleMagicMenu(event)">
+                <svg class="w-8 h-8 text-gray-800 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
+            </div>
+            
+            <div class="menu-item" style="--i:0;--clr:#1877f2">
+                <a href="#" onclick="triggerShare(event, 'facebook')"><svg viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a>
+            </div>
+            <div class="menu-item" style="--i:1;--clr:#25d366">
+    <a href="#" onclick="triggerShare(event, 'whatsapp')">
+        <svg viewBox="0 0 32 32" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
+            <path fill="currentColor" d="M16.002 2.002c-7.732 0-14 6.268-14 14 0 2.469.646 4.882 1.875 7.007L2 30l7.168-1.858A13.94 13.94 0 0 0 16.002 30c7.732 0 14-6.268 14-14s-6.268-13.998-14-13.998zm0 25.5c-2.184 0-4.325-.585-6.2-1.692l-.443-.262-4.253 1.102 1.134-4.145-.288-.453A11.47 11.47 0 0 1 4.502 16c0-6.351 5.149-11.5 11.5-11.5S27.502 9.649 27.502 16s-5.149 11.502-11.5 11.502zm6.311-8.588c-.345-.173-2.041-1.007-2.357-1.123-.316-.115-.546-.173-.776.173-.23.345-.891 1.123-1.093 1.353-.201.23-.402.259-.747.086-.345-.173-1.455-.536-2.771-1.708-1.024-.913-1.716-2.04-1.917-2.385-.201-.345-.021-.531.151-.704.155-.155.345-.402.517-.603.173-.201.23-.345.345-.575.115-.23.057-.431-.029-.604-.086-.173-.776-1.87-1.064-2.558-.281-.673-.567-.582-.776-.593-.201-.01-.431-.012-.661-.012-.23 0-.603.086-.92.431-.316.345-1.207 1.18-1.207 2.88 0 1.7 1.236 3.343 1.408 3.573.173.23 2.432 3.71 5.893 5.205.823.356 1.465.568 1.965.726.825.263 1.576.226 2.17.137.662-.099 2.041-.834 2.328-1.64.287-.805.287-1.496.201-1.64-.086-.144-.316-.23-.661-.403z"/>
+        </svg>
+    </a>
+</div>
+            <div class="menu-item" style="--i:2;--clr:#000000">
+                <a href="#" onclick="triggerShare(event, 'twitter')"><svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+            </div>
+            <div class="menu-item" style="--i:3;--clr:#ff4500">
+                <a href="#" onclick="triggerShare(event, 'reddit')"><svg viewBox="0 0 24 24"><path d="M24 11.5c0-1.65-1.35-3-3-3-.96 0-1.86.48-2.42 1.24-1.64-1-3.75-1.64-6.07-1.72.08-1.1.4-3.05 1.52-3.7.72-.4 1.73-.24 3 .5C17.2 6.3 18.46 7.5 20 7.5c1.65 0 3-1.35 3-3s-1.35-3-3-3c-1.38 0-2.54.94-2.88 2.22-1.43-.72-2.64-.8-3.6-.25-1.64.94-1.95 3.47-2 4.55-2.33.08-4.45.7-6.1 1.72C4.86 8.98 3.96 8.5 3 8.5c-1.65 0-3 1.35-3 3 0 1.32.84 2.44 2.05 2.84-.03.22-.05.44-.05.66 0 3.86 4.5 7 10 7s10-3.14 10-7c0-.22-.02-.44-.05-.66 1.2-.4 2.05-1.54 2.05-2.84zM2.3 11.5c0-1.1.9-2 2-2 .6 0 1.15.25 1.54.66C4.1 11.13 2.82 12.5 2.3 14c-.16-.76-.3-1.5-.3-2.5zm18.3 4.2c-.34 2.22-2.43 4.8-8.6 4.8-6.15 0-8.25-2.58-8.6-4.8.4-.04.8-.1 1.2-.18C5 17.5 7.15 19 12 19s7-.15 7.4-3.48c.4.08.8.14 1.2.18z"/></svg></a>
+            </div>
+            <div class="menu-item" style="--i:4;--clr:#0a66c2">
+                <a href="#" onclick="triggerShare(event, 'linkedin')"><svg viewBox="0 0 24 24"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg></a>
+            </div>
+            <div class="menu-item" style="--i:5;--clr:#e4405f">
+                <a href="#" onclick="triggerShare(event, 'instagram')"><svg viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg></a>
+            </div>
+        </div>
+        <p class="text-white/60 mt-16 text-xs font-bold tracking-[0.2em] uppercase animate-pulse pointer-events-none">Tap anywhere to close</p>
+    </div>
+</body>
+</html>
